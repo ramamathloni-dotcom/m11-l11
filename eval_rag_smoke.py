@@ -21,6 +21,7 @@ documented methodology and the code that scores against it stay in sync.
 import json
 import os
 import sys
+import httpx
 
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
@@ -36,7 +37,13 @@ def score_grounding(response: dict, candidate_ids) -> bool:
     # Both conditions must hold:
     #   (a) at least one citation is present
     #   (b) every cited chunk_id is in the candidate set
-    raise NotImplementedError
+    citations = response.get("citations", [])
+    if not citations:
+        return False
+    for citation in citations:
+        if citation.get("chunk_id") not in candidate_ids:
+            return False
+    return True
 
 
 def evaluate_question(question: dict) -> bool:
@@ -45,7 +52,12 @@ def evaluate_question(question: dict) -> bool:
     # Use a generous timeout -- /rag/answer cold-cache can take ~10 s.
     # Read the candidate set from the response body's `retrieved` field.
     # Call score_grounding(response_body, candidate_ids).
-    raise NotImplementedError
+    payload = {"question": question["question"], "k": question.get("k", 4)}
+    response = httpx.post(f"{API_URL}/rag/answer", json=payload, timeout=60.0)
+    response.raise_for_status()
+    body = response.json()
+    candidate_ids = {chunk["chunk_id"] for chunk in body.get("retrieved", [])}
+    return score_grounding(body, candidate_ids)
 
 
 def main() -> int:
@@ -56,7 +68,14 @@ def main() -> int:
 
     # TODO: iterate `questions`, call evaluate_question on each, print PASS or
     # FAIL per question, return 0 iff every question is grounded, else 1.
-    raise NotImplementedError
+    all_grounded = True
+    for q in questions:
+        is_grounded = evaluate_question(q)
+        status = "PASS" if is_grounded else "FAIL"
+        print(f"Question {q['question_id']}: {status}")
+        if not is_grounded:
+            all_grounded = False
+    return 0 if all_grounded else 1
 
 
 if __name__ == "__main__":

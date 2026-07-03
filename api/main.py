@@ -27,6 +27,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import make_asgi_app
+
+from api.observability import (
+    MetricsMiddleware,
+    RequestIdMiddleware,
+    StructuredLoggingMiddleware,
+)
 
 # ---------------------------------------------------------------------------
 # TODO (learner): import the three middleware classes from api.observability.
@@ -134,13 +141,17 @@ app.add_middleware(
 # TODO (learner): wire the three middlewares onto ``app`` in the correct order.
 # Starlette's ``add_middleware`` adds to the OUTSIDE of the existing chain,
 # so the LAST add_middleware call is the OUTERMOST layer. You want:
-#     request-id outermost, structured-logging middle, metrics innermost.
+#    request-id outermost, structured-logging middle, metrics innermost.
 # ---------------------------------------------------------------------------
+app.add_middleware(MetricsMiddleware)
+app.add_middleware(StructuredLoggingMiddleware)
+app.add_middleware(RequestIdMiddleware)
 
 
 # ---------------------------------------------------------------------------
 # TODO (learner): mount /metrics on ``app`` using ``make_asgi_app()``.
 # ---------------------------------------------------------------------------
+app.mount("/metrics", make_asgi_app())
 
 
 # ---------------------------------------------------------------------------
